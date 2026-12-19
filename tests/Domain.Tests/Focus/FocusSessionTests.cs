@@ -212,4 +212,105 @@ public sealed class FocusSessionTests
             TimeSpan.Zero,
             session.GetRemainingTime(StartTime.AddMinutes(30)));
     }
+
+    [Fact]
+    public void Rehydrate_RunningSession_RestoresCurrentFocusSegment()
+    {
+        var id = Guid.NewGuid();
+        var resumedAt = StartTime.AddMinutes(10);
+
+        var session = FocusSession.Rehydrate(
+            id,
+            "Study",
+            FocusDuration.FromMinutes(25),
+            FocusSessionStatus.Running,
+            StartTime,
+            null,
+            resumedAt,
+            TimeSpan.FromMinutes(5));
+
+        Assert.Equal(id, session.Id);
+
+        Assert.Equal(
+            TimeSpan.FromMinutes(10),
+            session.GetFocusedTime(resumedAt.AddMinutes(5)));
+    }
+
+    [Fact]
+    public void Rehydrate_PausedSession_DoesNotAccumulateTime()
+    {
+        var pausedAt = StartTime.AddMinutes(15);
+
+        var session = FocusSession.Rehydrate(
+            Guid.NewGuid(),
+            "Study",
+            FocusDuration.FromMinutes(25),
+            FocusSessionStatus.Paused,
+            StartTime,
+            null,
+            pausedAt,
+            TimeSpan.FromMinutes(10));
+
+        Assert.Equal(
+            TimeSpan.FromMinutes(10),
+            session.GetFocusedTime(StartTime.AddMinutes(30)));
+
+        session.Resume(StartTime.AddMinutes(30));
+
+        Assert.Equal(
+            TimeSpan.FromMinutes(15),
+            session.GetFocusedTime(StartTime.AddMinutes(35)));
+    }
+
+    [Fact]
+    public void Rehydrate_CompletedSession_PreservesFinalState()
+    {
+        var endedAt = StartTime.AddMinutes(30);
+
+        var session = FocusSession.Rehydrate(
+            Guid.NewGuid(),
+            "Study",
+            FocusDuration.FromMinutes(25),
+            FocusSessionStatus.Completed,
+            StartTime,
+            endedAt,
+            endedAt,
+            TimeSpan.FromMinutes(30));
+
+        Assert.Equal(FocusSessionStatus.Completed, session.Status);
+
+        Assert.Equal(
+            TimeSpan.FromMinutes(30),
+            session.GetFocusedTime(endedAt.AddMinutes(10)));
+    }
+
+    [Fact]
+    public void Rehydrate_RejectsCompletedSessionWithoutEndTime()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            FocusSession.Rehydrate(
+                Guid.NewGuid(),
+                "Study",
+                FocusDuration.FromMinutes(25),
+                FocusSessionStatus.Completed,
+                StartTime,
+                null,
+                StartTime.AddMinutes(25),
+                TimeSpan.FromMinutes(25)));
+    }
+
+    [Fact]
+    public void Rehydrate_RejectsFocusTimeGreaterThanElapsedTime()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            FocusSession.Rehydrate(
+                Guid.NewGuid(),
+                "Study",
+                FocusDuration.FromMinutes(25),
+                FocusSessionStatus.Running,
+                StartTime,
+                null,
+                StartTime.AddMinutes(10),
+                TimeSpan.FromMinutes(11)));
+    }
 }

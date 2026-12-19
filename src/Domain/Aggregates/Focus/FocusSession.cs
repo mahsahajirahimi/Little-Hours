@@ -37,6 +37,30 @@ public sealed class FocusSession
         Status = FocusSessionStatus.Running;
     }
 
+    private FocusSession(
+        Guid id,
+        string activity,
+        FocusDuration plannedDuration,
+        FocusSessionStatus status,
+        DateTimeOffset startedAt,
+        DateTimeOffset? endedAt,
+        DateTimeOffset lastTransitionAt,
+        TimeSpan accumulatedFocusTime)
+    {
+        Id = id;
+        Activity = activity;
+        PlannedDuration = plannedDuration;
+        Status = status;
+        StartedAt = startedAt;
+        EndedAt = endedAt;
+        LastTransitionAt = lastTransitionAt;
+        AccumulatedFocusTime = accumulatedFocusTime;
+
+        _lastResumedAt = status == FocusSessionStatus.Running
+            ? lastTransitionAt
+            : null;
+    }
+
     public static FocusSession Start(
         string activity,
         FocusDuration plannedDuration,
@@ -44,26 +68,102 @@ public sealed class FocusSession
     {
         ArgumentNullException.ThrowIfNull(plannedDuration);
 
-        if (string.IsNullOrWhiteSpace(activity))
+        return new FocusSession(
+            NormalizeActivity(activity),
+            plannedDuration,
+            startedAt);
+    }
+
+    public static FocusSession Rehydrate(
+        Guid id,
+        string activity,
+        FocusDuration plannedDuration,
+        FocusSessionStatus status,
+        DateTimeOffset startedAt,
+        DateTimeOffset? endedAt,
+        DateTimeOffset lastTransitionAt,
+        TimeSpan accumulatedFocusTime)
+    {
+        ArgumentNullException.ThrowIfNull(plannedDuration);
+
+        if (id == Guid.Empty)
         {
             throw new ArgumentException(
-                "Activity cannot be empty.",
-                nameof(activity));
+                "Session ID cannot be empty.",
+                nameof(id));
         }
 
-        var normalizedActivity = activity.Trim();
+        if (!Enum.IsDefined(typeof(FocusSessionStatus), status))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(status),
+                "Invalid focus session status.");
+        }
 
-        if (normalizedActivity.Length > 100)
+        var normalizedActivity = NormalizeActivity(activity);
+
+        if (lastTransitionAt < startedAt)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(lastTransitionAt),
+                "Last transition cannot precede session start.");
+        }
+
+        if (accumulatedFocusTime < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(accumulatedFocusTime),
+                "Accumulated focus time cannot be negative.");
+        }
+
+        if (accumulatedFocusTime > lastTransitionAt - startedAt)
         {
             throw new ArgumentException(
-                "Activity cannot exceed 100 characters.",
-                nameof(activity));
+                "Accumulated focus time cannot exceed elapsed session time.",
+                nameof(accumulatedFocusTime));
+        }
+
+        var isFinished = status is
+            FocusSessionStatus.Completed or
+            FocusSessionStatus.EndedEarly;
+
+        if (isFinished != endedAt.HasValue)
+        {
+            throw new ArgumentException(
+                "EndedAt must be set only for finished sessions.",
+                nameof(endedAt));
+        }
+
+        if (endedAt.HasValue && endedAt.Value != lastTransitionAt)
+        {
+            throw new ArgumentException(
+                "EndedAt must match the final transition timestamp.",
+                nameof(endedAt));
+        }
+
+        if (status == FocusSessionStatus.Completed &&
+            accumulatedFocusTime < plannedDuration.Value)
+        {
+            throw new ArgumentException(
+                "Completed sessions must reach their planned duration.");
+        }
+
+        if (status == FocusSessionStatus.EndedEarly &&
+            accumulatedFocusTime >= plannedDuration.Value)
+        {
+            throw new ArgumentException(
+                "EndedEarly sessions must end before their planned duration.");
         }
 
         return new FocusSession(
+            id,
             normalizedActivity,
             plannedDuration,
-            startedAt);
+            status,
+            startedAt,
+            endedAt,
+            lastTransitionAt,
+            accumulatedFocusTime);
     }
 
     public TimeSpan GetFocusedTime(DateTimeOffset asOf)
@@ -157,6 +257,27 @@ public sealed class FocusSession
         Status = finalStatus;
     }
 
+    private static string NormalizeActivity(string activity)
+    {
+        if (string.IsNullOrWhiteSpace(activity))
+        {
+            throw new ArgumentException(
+                "Activity cannot be empty.",
+                nameof(activity));
+        }
+
+        var normalized = activity.Trim();
+
+        if (normalized.Length > 100)
+        {
+            throw new ArgumentException(
+                "Activity cannot exceed 100 characters.",
+                nameof(activity));
+        }
+
+        return normalized;
+    }
+
     private void EnsureStatus(FocusSessionStatus expected)
     {
         if (Status != expected)
@@ -169,7 +290,8 @@ public sealed class FocusSession
     private void EnsureActiveOrPaused()
     {
         if (Status is not (
-            FocusSessionStatus.Running or FocusSessionStatus.Paused))
+            FocusSessionStatus.Running or
+            FocusSessionStatus.Paused))
         {
             throw new InvalidOperationException(
                 "The session has already ended.");
