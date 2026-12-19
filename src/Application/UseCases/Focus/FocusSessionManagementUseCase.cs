@@ -1,6 +1,7 @@
 using LittleHours.Application.Contracts.Focus;
 using LittleHours.Application.DTOs.Focus;
 using LittleHours.Domain.Aggregates.Focus;
+using LittleHours.Domain.Enums.Focus;
 using LittleHours.Domain.ValueObjects.Focus;
 
 namespace LittleHours.Application.UseCases.Focus;
@@ -25,17 +26,14 @@ public sealed class FocusSessionManagementUseCase
     {
         var now = _clock.UtcNow;
 
-        var duration = FocusDuration.FromMinutes(
-            durationMinutes);
+        var duration = FocusDuration.FromMinutes(durationMinutes);
 
         var session = FocusSession.Start(
             activity,
             duration,
             now);
 
-        await _repository.AddAsync(
-            session,
-            cancellationToken);
+        await _repository.AddAsync(session, cancellationToken);
 
         return ToDto(session, now);
     }
@@ -53,21 +51,66 @@ public sealed class FocusSessionManagementUseCase
             : ToDto(session, _clock.UtcNow);
     }
 
+    public async Task<FocusSessionDto?> RecoverActiveSessionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var session = await _repository.GetLatestActiveAsync(
+            cancellationToken);
+
+        if (session is null)
+        {
+            return null;
+        }
+
+        if (session.Status == FocusSessionStatus.Running)
+        {
+            // Do not count the time between the last persisted transition
+            // and application recovery.
+            session.Pause(session.LastTransitionAt);
+
+            await _repository.SaveAsync(
+                session,
+                cancellationToken);
+        }
+
+        return ToDto(session, _clock.UtcNow);
+    }
+
+    public async Task<FocusSessionDto?> PauseActiveSessionAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var session = await _repository.GetLatestActiveAsync(
+            cancellationToken);
+
+        if (session is null)
+        {
+            return null;
+        }
+
+        var now = _clock.UtcNow;
+
+        if (session.Status == FocusSessionStatus.Running)
+        {
+            session.Pause(now);
+
+            await _repository.SaveAsync(
+                session,
+                cancellationToken);
+        }
+
+        return ToDto(session, now);
+    }
+
     public async Task<FocusSessionDto> PauseAsync(
         Guid sessionId,
         CancellationToken cancellationToken = default)
     {
-        var session = await LoadRequiredAsync(
-            sessionId,
-            cancellationToken);
-
+        var session = await LoadRequiredAsync(sessionId, cancellationToken);
         var now = _clock.UtcNow;
 
         session.Pause(now);
 
-        await _repository.SaveAsync(
-            session,
-            cancellationToken);
+        await _repository.SaveAsync(session, cancellationToken);
 
         return ToDto(session, now);
     }
@@ -76,17 +119,12 @@ public sealed class FocusSessionManagementUseCase
         Guid sessionId,
         CancellationToken cancellationToken = default)
     {
-        var session = await LoadRequiredAsync(
-            sessionId,
-            cancellationToken);
-
+        var session = await LoadRequiredAsync(sessionId, cancellationToken);
         var now = _clock.UtcNow;
 
         session.Resume(now);
 
-        await _repository.SaveAsync(
-            session,
-            cancellationToken);
+        await _repository.SaveAsync(session, cancellationToken);
 
         return ToDto(session, now);
     }
@@ -95,17 +133,12 @@ public sealed class FocusSessionManagementUseCase
         Guid sessionId,
         CancellationToken cancellationToken = default)
     {
-        var session = await LoadRequiredAsync(
-            sessionId,
-            cancellationToken);
-
+        var session = await LoadRequiredAsync(sessionId, cancellationToken);
         var now = _clock.UtcNow;
 
         session.Complete(now);
 
-        await _repository.SaveAsync(
-            session,
-            cancellationToken);
+        await _repository.SaveAsync(session, cancellationToken);
 
         return ToDto(session, now);
     }
@@ -114,17 +147,12 @@ public sealed class FocusSessionManagementUseCase
         Guid sessionId,
         CancellationToken cancellationToken = default)
     {
-        var session = await LoadRequiredAsync(
-            sessionId,
-            cancellationToken);
-
+        var session = await LoadRequiredAsync(sessionId, cancellationToken);
         var now = _clock.UtcNow;
 
         session.EndEarly(now);
 
-        await _repository.SaveAsync(
-            session,
-            cancellationToken);
+        await _repository.SaveAsync(session, cancellationToken);
 
         return ToDto(session, now);
     }

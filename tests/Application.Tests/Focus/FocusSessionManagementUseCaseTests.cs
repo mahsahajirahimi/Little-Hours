@@ -215,6 +215,81 @@ public sealed class FocusSessionManagementUseCaseTests
         Assert.Equal(0, repository.SaveCount);
     }
 
+    [Fact]
+    public async Task RecoverActiveSessionAsync_PausesRunningSessionWithoutCountingUnpersistedTime()
+    {
+        var (useCase, clock, repository) = CreateSut();
+
+        var started = await useCase.StartAsync("Study", 25);
+
+        clock.UtcNow = StartTime.AddMinutes(10);
+
+        var recovered = await useCase.RecoverActiveSessionAsync();
+
+        Assert.NotNull(recovered);
+        Assert.Equal(started.Id, recovered.Id);
+        Assert.Equal(
+            LittleHours.Domain.Enums.Focus.FocusSessionStatus.Paused,
+            recovered.Status);
+        Assert.Equal(TimeSpan.Zero, recovered.FocusedTime);
+        Assert.Equal(1, repository.SaveCount);
+    }
+
+    [Fact]
+    public async Task RecoverActiveSessionAsync_PreservesAlreadyPausedSession()
+    {
+        var (useCase, clock, repository) = CreateSut();
+
+        var started = await useCase.StartAsync("Study", 25);
+
+        clock.UtcNow = StartTime.AddMinutes(5);
+
+        await useCase.PauseAsync(started.Id);
+
+        var saveCountBeforeRecovery = repository.SaveCount;
+
+        clock.UtcNow = StartTime.AddHours(1);
+
+        var recovered = await useCase.RecoverActiveSessionAsync();
+
+        Assert.NotNull(recovered);
+        Assert.Equal(
+            LittleHours.Domain.Enums.Focus.FocusSessionStatus.Paused,
+            recovered.Status);
+        Assert.Equal(TimeSpan.FromMinutes(5), recovered.FocusedTime);
+        Assert.Equal(saveCountBeforeRecovery, repository.SaveCount);
+    }
+
+    [Fact]
+    public async Task PauseActiveSessionAsync_SavesFocusTimeAtShutdown()
+    {
+        var (useCase, clock, repository) = CreateSut();
+
+        await useCase.StartAsync("Study", 25);
+
+        clock.UtcNow = StartTime.AddMinutes(8);
+
+        var paused = await useCase.PauseActiveSessionAsync();
+
+        Assert.NotNull(paused);
+        Assert.Equal(
+            LittleHours.Domain.Enums.Focus.FocusSessionStatus.Paused,
+            paused.Status);
+        Assert.Equal(TimeSpan.FromMinutes(8), paused.FocusedTime);
+        Assert.Equal(1, repository.SaveCount);
+    }
+
+    [Fact]
+    public async Task RecoverActiveSessionAsync_ReturnsNullWhenNoActiveSessionExists()
+    {
+        var (useCase, _, repository) = CreateSut();
+
+        var recovered = await useCase.RecoverActiveSessionAsync();
+
+        Assert.Null(recovered);
+        Assert.Equal(0, repository.SaveCount);
+    }
+
     private static (
         FocusSessionManagementUseCase UseCase,
         FakeClock Clock,
@@ -247,6 +322,19 @@ public sealed class FocusSessionManagementUseCaseTests
         public int AddCount { get; private set; }
 
         public int SaveCount { get; private set; }
+
+        public Task<FocusSession?> GetLatestActiveAsync(
+            CancellationToken cancellationToken = default)
+        {
+            var session = _sessions.Values
+                .Where(x =>
+                    x.Status == LittleHours.Domain.Enums.Focus.FocusSessionStatus.Running ||
+                    x.Status == LittleHours.Domain.Enums.Focus.FocusSessionStatus.Paused)
+                .OrderByDescending(x => x.LastTransitionAt)
+                .FirstOrDefault();
+
+            return Task.FromResult(session);
+        }
 
         public Task<FocusSession?> GetByIdAsync(
             Guid id,

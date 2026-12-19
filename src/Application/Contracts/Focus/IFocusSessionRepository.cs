@@ -8,6 +8,9 @@ public interface IFocusSessionRepository
         Guid id,
         CancellationToken cancellationToken = default);
 
+    Task<FocusSession?> GetLatestActiveAsync(
+        CancellationToken cancellationToken = default);
+
     Task AddAsync(
         FocusSession session,
         CancellationToken cancellationToken = default);

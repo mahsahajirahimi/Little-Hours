@@ -1,13 +1,23 @@
+using System;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Desktop.ViewModels;
 using Desktop.Views;
+using LittleHours.Application.UseCases.Focus;
+using LittleHours.Infrastructure.DependencyInjection;
+using LittleHours.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using System.Diagnostics;
 
 namespace Desktop;
 
 public partial class App : Application
 {
+    private ServiceProvider? _serviceProvider;
+    private IServiceScope? _appScope;
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
@@ -17,9 +27,54 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow
+            var services = new ServiceCollection();
+
+            services.AddInfrastructure();
+            services.AddScoped<FocusSessionManagementUseCase>();
+
+            _serviceProvider = services.BuildServiceProvider();
+            _appScope = _serviceProvider.CreateScope();
+
+            var provider = _appScope.ServiceProvider;
+
+            var dbContext =
+                provider.GetRequiredService<FocusDbContext>();
+
+            var useCase =
+                provider.GetRequiredService<FocusSessionManagementUseCase>();
+
+            var viewModel = new MainViewModel(useCase);
+
+            var mainWindow = new MainWindow
             {
-                DataContext = new MainViewModel(),
+                DataContext = viewModel
+            };
+
+            mainWindow.Opened += async (_, _) =>
+            {
+                try
+                {
+                    await viewModel.InitializeAsync(
+                        () => dbContext.Database.MigrateAsync());
+                }
+                catch (Exception exception)
+                {
+                    Trace.TraceError(
+                        $"Application initialization failed: {exception}");
+
+                    viewModel.ReportInitializationFailure(exception);
+                }
+            };
+
+            desktop.MainWindow = mainWindow;
+
+            desktop.Exit += (_, _) =>
+            {
+                _appScope?.Dispose();
+                _appScope = null;
+
+                _serviceProvider?.Dispose();
+                _serviceProvider = null;
             };
         }
 
