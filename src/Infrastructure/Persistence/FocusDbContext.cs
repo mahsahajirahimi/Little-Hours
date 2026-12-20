@@ -1,3 +1,4 @@
+using LittleHours.Domain.Aggregates.Rewards;
 using LittleHours.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +13,9 @@ public sealed class FocusDbContext : DbContext
 
     public DbSet<FocusSessionRecord> FocusSessions =>
         Set<FocusSessionRecord>();
+
+    public DbSet<RewardWallet> RewardWallets =>
+        Set<RewardWallet>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

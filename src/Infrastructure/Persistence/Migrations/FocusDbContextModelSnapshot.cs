@@ -17,6 +17,33 @@ namespace Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("LittleHours.Domain.Aggregates.Rewards.RewardWallet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Balance")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SingletonKey")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SingletonKey")
+                        .IsUnique();
+
+                    b.ToTable("RewardWallets", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RewardWallets_Balance", "\"Balance\" >= 0");
+
+                            t.HasCheckConstraint("CK_RewardWallets_SingletonKey", "\"SingletonKey\" = 1");
+                        });
+                });
+
             modelBuilder.Entity("LittleHours.Infrastructure.Persistence.Entities.FocusSessionRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -56,6 +83,35 @@ namespace Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_focus_sessions_duration", "\"PlannedDurationMinutes\" BETWEEN 1 AND 240");
                         });
+                });
+
+            modelBuilder.Entity("LittleHours.Domain.Aggregates.Rewards.RewardWallet", b =>
+                {
+                    b.OwnsMany("LittleHours.Domain.Aggregates.Rewards.FocusRewardCredit", "Credits", b1 =>
+                        {
+                            b1.Property<Guid>("FocusSessionId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("Coins")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<Guid>("WalletId")
+                                .HasColumnType("TEXT");
+
+                            b1.HasKey("FocusSessionId");
+
+                            b1.HasIndex("WalletId");
+
+                            b1.ToTable("FocusRewardCredits", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_FocusRewardCredits_Coins", "\"Coins\" > 0");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("WalletId");
+                        });
+
+                    b.Navigation("Credits");
                 });
 #pragma warning restore 612, 618
         }
