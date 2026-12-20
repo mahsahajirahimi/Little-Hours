@@ -1,32 +1,120 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Desktop.ViewModels"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d"
-        d:DesignWidth="800"
-        d:DesignHeight="450"
         x:Class="Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Icon="/Assets/avalonia-logo.ico"
         Title="Little Hours"
-        Width="800"
-        Height="450">
+        Icon="/Assets/avalonia-logo.ico"
+        Width="760"
+        Height="580"
+        MinWidth="570"
+        MinHeight="490"
+        RequestedThemeVariant="Light"
+        Background="#F7F5FC">
 
-    <StackPanel
-        HorizontalAlignment="Center"
-        VerticalAlignment="Center"
-        Spacing="12">
+    <ScrollViewer>
+        <StackPanel Margin="32" Spacing="16">
 
-        <TextBlock
-            Text="{Binding Greeting}"
-            FontSize="24"
-            HorizontalAlignment="Center" />
+            <TextBlock Text="LITTLE HOURS"
+                       FontSize="14"
+                       FontWeight="Bold"
+                       Foreground="#7A63A8" />
 
-        <TextBlock
-            Text="{Binding StatusMessage}"
-            HorizontalAlignment="Center"
-            TextWrapping="Wrap" />
+            <TextBlock Text="A little time for what matters."
+                       FontSize="25"
+                       FontWeight="SemiBold"
+                       Foreground="#2D2840" />
 
-    </StackPanel>
+            <Grid ColumnDefinitions="*,145" ColumnSpacing="14">
+
+                <StackPanel Grid.Column="0" Spacing="6">
+                    <TextBlock Text="Activity"
+                               Foreground="#504765" />
+
+                    <TextBox Text="{Binding ActivityInput, Mode=TwoWay}"
+                             Watermark="What are you focusing on?"
+                             MaxLength="100" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Spacing="6">
+                    <TextBlock Text="Minutes (1–240)"
+                               Foreground="#504765" />
+
+                    <TextBox Text="{Binding DurationMinutesInput, Mode=TwoWay}"
+                             Watermark="25" />
+                </StackPanel>
+
+            </Grid>
+
+            <Border Background="White"
+                    BorderBrush="#E4DCF4"
+                    BorderThickness="1"
+                    CornerRadius="20"
+                    Padding="26">
+
+                <StackPanel HorizontalAlignment="Center"
+                            Spacing="10">
+
+                    <TextBlock Text="{Binding SessionPhase}"
+                               HorizontalAlignment="Center"
+                               FontSize="15"
+                               Foreground="#66587E" />
+
+                    <TextBlock Text="{Binding TimerText}"
+                               HorizontalAlignment="Center"
+                               FontSize="66"
+                               FontWeight="Bold"
+                               Foreground="#352B50" />
+
+                    <TextBlock Text="{Binding Greeting}"
+                               HorizontalAlignment="Center"
+                               FontSize="17"
+                               Foreground="#655A77" />
+
+                </StackPanel>
+
+            </Border>
+
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Spacing="10">
+
+                <Button Content="Start"
+                        Command="{Binding StartCommand}"
+                        Padding="22,12"
+                        Background="#7F65BB"
+                        Foreground="White" />
+
+                <Button Content="Pause"
+                        Command="{Binding PauseCommand}"
+                        Padding="18,12" />
+
+                <Button Content="Resume"
+                        Command="{Binding ResumeCommand}"
+                        Padding="18,12" />
+
+                <Button Content="Complete"
+                        Command="{Binding CompleteCommand}"
+                        Padding="18,12" />
+
+                <Button Content="End early"
+                        Command="{Binding EndEarlyCommand}"
+                        Padding="18,12" />
+
+            </StackPanel>
+
+            <TextBlock Text="{Binding StatusMessage}"
+                       Foreground="#5B5171"
+                       HorizontalAlignment="Center"
+                       TextWrapping="Wrap" />
+
+            <TextBlock Text="Your session is saved locally. Closing the window pauses it."
+                       HorizontalAlignment="Center"
+                       Foreground="#857C96"
+                       TextWrapping="Wrap"
+                       FontSize="12" />
+
+        </StackPanel>
+    </ScrollViewer>
+
 </Window>

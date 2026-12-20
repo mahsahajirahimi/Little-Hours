@@ -1,39 +1,106 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using LittleHours.Application.DTOs.Focus;
 using LittleHours.Application.UseCases.Focus;
+using LittleHours.Domain.Enums.Focus;
 
 namespace Desktop.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
     private readonly FocusSessionManagementUseCase _focusSessions;
-
+    private readonly DispatcherTimer _refreshTimer;
+    private readonly SemaphoreSlim _operationGate = new(1, 1);
     private Task? _initializationTask;
 
     [ObservableProperty]
-    public partial string Greeting { get; set; } =
-        "Loading Little Hours...";
+    public partial string Greeting { get; set; } = "Loading Little Hours...";
 
     [ObservableProperty]
-    public partial string StatusMessage { get; set; } =
-        "Initializing local database...";
+    public partial string StatusMessage { get; set; } = "Initializing local database...";
 
     [ObservableProperty]
     public partial FocusSessionDto? CurrentSession { get; set; }
 
-    public MainViewModel(
-        FocusSessionManagementUseCase focusSessions)
+    [ObservableProperty]
+    public partial string ActivityInput { get; set; } = "Study";
+
+    [ObservableProperty]
+    public partial string DurationMinutesInput { get; set; } = "25";
+
+    [ObservableProperty]
+    public partial string TimerText { get; set; } = "25:00";
+
+    [ObservableProperty]
+    public partial string SessionPhase { get; set; } = "Ready to focus";
+
+    [ObservableProperty]
+    public partial bool IsReady { get; set; }
+
+    public AsyncRelayCommand StartCommand { get; }
+    public AsyncRelayCommand PauseCommand { get; }
+    public AsyncRelayCommand ResumeCommand { get; }
+    public AsyncRelayCommand CompleteCommand { get; }
+    public AsyncRelayCommand EndEarlyCommand { get; }
+
+    public MainViewModel(FocusSessionManagementUseCase focusSessions)
     {
         _focusSessions = focusSessions;
+
+        StartCommand = new AsyncRelayCommand(StartFromUiAsync, CanStart);
+        PauseCommand = new AsyncRelayCommand(PauseFromUiAsync, CanPause);
+        ResumeCommand = new AsyncRelayCommand(ResumeFromUiAsync, CanResume);
+        CompleteCommand = new AsyncRelayCommand(CompleteFromUiAsync, CanComplete);
+        EndEarlyCommand = new AsyncRelayCommand(EndEarlyFromUiAsync, CanEndEarly);
+
+        _refreshTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _refreshTimer.Tick += async (_, _) => await RefreshOnTickAsync();
     }
+
+    partial void OnCurrentSessionChanged(FocusSessionDto? value)
+    {
+        TimerText = FormatTime(value?.RemainingTime ?? TimeSpan.FromMinutes(25));
+        SessionPhase = value is null ? "Ready to focus" : $"Session: {value.Status}";
+        RefreshCommandStates();
+    }
+
+    partial void OnIsReadyChanged(bool value)
+    {
+        RefreshCommandStates();
+    }
+
+    private void RefreshCommandStates()
+    {
+        StartCommand.NotifyCanExecuteChanged();
+        PauseCommand.NotifyCanExecuteChanged();
+        ResumeCommand.NotifyCanExecuteChanged();
+        CompleteCommand.NotifyCanExecuteChanged();
+        EndEarlyCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool HasActiveSession => CurrentSession is
+    {
+        Status: FocusSessionStatus.Running or FocusSessionStatus.Paused
+    };
+
+    private bool CanStart() => IsReady && !HasActiveSession;
+    private bool CanPause() => IsReady && CurrentSession?.Status == FocusSessionStatus.Running;
+    private bool CanResume() => IsReady && CurrentSession?.Status == FocusSessionStatus.Paused;
+    private bool CanComplete() => IsReady && HasActiveSession &&
+        CurrentSession!.RemainingTime == TimeSpan.Zero;
+    private bool CanEndEarly() => IsReady && HasActiveSession &&
+        CurrentSession!.RemainingTime > TimeSpan.Zero;
 
     public Task InitializeAsync(Func<Task>? prepareStorage = null)
     {
         _initializationTask ??= InitializeCoreAsync(prepareStorage);
-
         return _initializationTask;
     }
 
@@ -44,73 +111,187 @@ public partial class MainViewModel : ViewModelBase
             await prepareStorage();
         }
 
-        CurrentSession =
-            await _focusSessions.RecoverActiveSessionAsync();
+        CurrentSession = await _focusSessions.RecoverActiveSessionAsync();
 
         if (CurrentSession is null)
         {
             Greeting = "Welcome to Little Hours!";
-            StatusMessage = "No unfinished focus session.";
-
-            return;
+            StatusMessage = "Choose an activity and start focusing.";
+        }
+        else
+        {
+            Greeting = CurrentSession.Activity;
+            ActivityInput = CurrentSession.Activity;
+            StatusMessage = "Previous session restored. Resume when you are ready.";
         }
 
-        Greeting = CurrentSession.Activity;
-        StatusMessage =
-            $"Previous session restored: {CurrentSession.Status}.";
+        IsReady = true;
+        _refreshTimer.Start();
     }
 
-    public async Task<FocusSessionDto> StartFocusAsync(
+    public Task<FocusSessionDto> StartFocusAsync(
         string activity,
         int durationMinutes,
         CancellationToken cancellationToken = default)
     {
-        CurrentSession = await _focusSessions.StartAsync(
-            activity,
-            durationMinutes,
+        return RunOperationAsync(
+            () => _focusSessions.StartAsync(activity, durationMinutes, cancellationToken),
+            "Focus session running.",
             cancellationToken);
-
-        Greeting = CurrentSession.Activity;
-        StatusMessage = "Focus session running.";
-
-        return CurrentSession;
     }
 
-    public async Task<FocusSessionDto> PauseFocusAsync(
-        CancellationToken cancellationToken = default)
+    public Task<FocusSessionDto> PauseFocusAsync(CancellationToken cancellationToken = default)
     {
-        var sessionId = CurrentSession?.Id
-            ?? throw new InvalidOperationException(
-                "There is no current focus session.");
-
-        CurrentSession = await _focusSessions.PauseAsync(
-            sessionId,
+        return RunOperationAsync(
+            () => _focusSessions.PauseAsync(RequireSessionId(), cancellationToken),
+            "Focus session paused.",
             cancellationToken);
-
-        StatusMessage = "Focus session paused.";
-
-        return CurrentSession;
     }
 
-    public async Task<FocusSessionDto> ResumeFocusAsync(
-        CancellationToken cancellationToken = default)
+    public Task<FocusSessionDto> ResumeFocusAsync(CancellationToken cancellationToken = default)
     {
-        var sessionId = CurrentSession?.Id
-            ?? throw new InvalidOperationException(
-                "There is no current focus session.");
-
-        CurrentSession = await _focusSessions.ResumeAsync(
-            sessionId,
+        return RunOperationAsync(
+            () => _focusSessions.ResumeAsync(RequireSessionId(), cancellationToken),
+            "Focus session resumed.",
             cancellationToken);
-
-        StatusMessage = "Focus session resumed.";
-
-        return CurrentSession;
     }
 
-    public async Task PrepareForShutdownAsync(
+    private Task<FocusSessionDto> CompleteFocusAsync()
+    {
+        return RunOperationAsync(
+            () => _focusSessions.CompleteAsync(RequireSessionId()),
+            "Focus session completed!");
+    }
+
+    private Task<FocusSessionDto> EndEarlyFocusAsync()
+    {
+        return RunOperationAsync(
+            () => _focusSessions.EndEarlyAsync(RequireSessionId()),
+            "Focus session ended early.");
+    }
+
+    private async Task<FocusSessionDto> RunOperationAsync(
+        Func<Task<FocusSessionDto>> operation,
+        string successMessage,
         CancellationToken cancellationToken = default)
     {
+        await _operationGate.WaitAsync(cancellationToken);
+        try
+        {
+            var updated = await operation();
+            CurrentSession = updated;
+            Greeting = updated.Activity;
+            StatusMessage = successMessage;
+            return updated;
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    private Guid RequireSessionId()
+    {
+        return CurrentSession?.Id ?? throw new InvalidOperationException(
+            "No focus session is selected.");
+    }
+
+    private async Task StartFromUiAsync()
+    {
+        if (!int.TryParse(DurationMinutesInput, out var minutes) || minutes is < 1 or > 240)
+        {
+            StatusMessage = "Duration must be between 1 and 240 minutes.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ActivityInput))
+        {
+            StatusMessage = "Enter an activity name.";
+            return;
+        }
+
+        try
+        {
+            await StartFocusAsync(ActivityInput.Trim(), minutes);
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Could not start focus: {exception.Message}";
+        }
+    }
+
+    private async Task PauseFromUiAsync()
+    {
+        try { await PauseFocusAsync(); }
+        catch (Exception exception) { StatusMessage = $"Could not pause: {exception.Message}"; }
+    }
+
+    private async Task ResumeFromUiAsync()
+    {
+        try { await ResumeFocusAsync(); }
+        catch (Exception exception) { StatusMessage = $"Could not resume: {exception.Message}"; }
+    }
+
+    private async Task CompleteFromUiAsync()
+    {
+        try { await CompleteFocusAsync(); }
+        catch (Exception exception) { StatusMessage = $"Could not complete: {exception.Message}"; }
+    }
+
+    private async Task EndEarlyFromUiAsync()
+    {
+        try { await EndEarlyFocusAsync(); }
+        catch (Exception exception) { StatusMessage = $"Could not end session: {exception.Message}"; }
+    }
+
+    private async Task RefreshOnTickAsync()
+    {
+        if (!IsReady || CurrentSession?.Status != FocusSessionStatus.Running)
+        {
+            return;
+        }
+
+        if (!await _operationGate.WaitAsync(0))
+        {
+            return;
+        }
+
+        try
+        {
+            var updated = await _focusSessions.GetAsync(CurrentSession.Id);
+
+            if (updated is null)
+            {
+                _refreshTimer.Stop();
+                StatusMessage = "Current focus session could not be found.";
+                CurrentSession = null;
+                return;
+            }
+
+            if (updated.Status == FocusSessionStatus.Running &&
+                updated.RemainingTime == TimeSpan.Zero)
+            {
+                updated = await _focusSessions.CompleteAsync(updated.Id);
+                StatusMessage = "Focus session completed!";
+            }
+
+            CurrentSession = updated;
+        }
+        catch (Exception exception)
+        {
+            _refreshTimer.Stop();
+            StatusMessage = $"Timer refresh failed: {exception.Message}";
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    public async Task PrepareForShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        _refreshTimer.Stop();
+
         if (_initializationTask is not null)
         {
             try
@@ -123,23 +304,42 @@ public partial class MainViewModel : ViewModelBase
             }
         }
 
-        CurrentSession = await _focusSessions.PauseActiveSessionAsync(
-            cancellationToken);
-
-        StatusMessage = CurrentSession is null
-            ? "No active focus session to save."
-            : "Focus session saved as paused.";
+        await _operationGate.WaitAsync(cancellationToken);
+        try
+        {
+            CurrentSession = await _focusSessions.PauseActiveSessionAsync(cancellationToken);
+            StatusMessage = CurrentSession is null
+                ? "No active focus session to save."
+                : "Focus session saved as paused.";
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
     }
 
     public void ReportInitializationFailure(Exception exception)
     {
+        IsReady = false;
         Greeting = "Little Hours could not initialize.";
         StatusMessage = exception.Message;
     }
 
     public void ReportShutdownFailure(Exception exception)
     {
-        StatusMessage =
-            $"Could not save the focus session: {exception.Message}";
+        StatusMessage = $"Could not save focus session: {exception.Message}";
+    }
+
+    private static string FormatTime(TimeSpan remaining)
+    {
+        if (remaining < TimeSpan.Zero)
+        {
+            remaining = TimeSpan.Zero;
+        }
+
+        var hours = (int)remaining.TotalHours;
+        return hours > 0
+            ? $"{hours:00}:{remaining.Minutes:00}:{remaining.Seconds:00}"
+            : $"{(int)remaining.TotalMinutes:00}:{remaining.Seconds:00}";
     }
 }
