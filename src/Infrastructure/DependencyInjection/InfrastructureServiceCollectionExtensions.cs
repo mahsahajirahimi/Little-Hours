@@ -1,6 +1,7 @@
 using LittleHours.Application.Contracts.Focus;
 using LittleHours.Infrastructure.Persistence;
 using LittleHours.Infrastructure.Persistence.Repositories;
+using LittleHours.Infrastructure.Persistence.Transactions;
 using LittleHours.Infrastructure.SystemIntegration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<
             IFocusSessionRepository,
             FocusSessionRepository>();
+
+        services.AddScoped<
+            IFocusCompletionTransaction,
+            EfFocusCompletionTransaction>();
 
         services.AddSingleton<IClock, SystemClock>();
 

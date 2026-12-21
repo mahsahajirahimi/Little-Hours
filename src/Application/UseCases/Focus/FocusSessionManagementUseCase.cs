@@ -1,5 +1,6 @@
 using LittleHours.Application.Contracts.Focus;
 using LittleHours.Application.DTOs.Focus;
+using LittleHours.Application.UseCases.Rewards;
 using LittleHours.Domain.Aggregates.Focus;
 using LittleHours.Domain.Enums.Focus;
 using LittleHours.Domain.ValueObjects.Focus;
@@ -10,13 +11,19 @@ public sealed class FocusSessionManagementUseCase
 {
     private readonly IFocusSessionRepository _repository;
     private readonly IClock _clock;
+    private readonly IFocusCompletionTransaction _completionTransaction;
+    private readonly GrantFocusRewardUseCase _grantFocusReward;
 
     public FocusSessionManagementUseCase(
         IFocusSessionRepository repository,
-        IClock clock)
+        IClock clock,
+        IFocusCompletionTransaction completionTransaction,
+        GrantFocusRewardUseCase grantFocusReward)
     {
         _repository = repository;
         _clock = clock;
+        _completionTransaction = completionTransaction;
+        _grantFocusReward = grantFocusReward;
     }
 
     public async Task<FocusSessionDto> StartAsync(
@@ -129,18 +136,34 @@ public sealed class FocusSessionManagementUseCase
         return ToDto(session, now);
     }
 
-    public async Task<FocusSessionDto> CompleteAsync(
+    public Task<FocusSessionDto> CompleteAsync(
         Guid sessionId,
         CancellationToken cancellationToken = default)
     {
-        var session = await LoadRequiredAsync(sessionId, cancellationToken);
-        var now = _clock.UtcNow;
+        return _completionTransaction.ExecuteAsync(
+            async token =>
+            {
+                var session = await LoadRequiredAsync(sessionId, token);
+                var now = _clock.UtcNow;
 
-        session.Complete(now);
+                if (session.Status == FocusSessionStatus.Completed)
+                {
+                    return ToDto(session, now);
+                }
 
-        await _repository.SaveAsync(session, cancellationToken);
+                session.Complete(now);
 
-        return ToDto(session, now);
+                await _repository.SaveAsync(session, token);
+
+                await _grantFocusReward.ExecuteAsync(
+                    session.Id,
+                    session.Status,
+                    session.AccumulatedFocusTime,
+                    token);
+
+                return ToDto(session, now);
+            },
+            cancellationToken);
     }
 
     public async Task<FocusSessionDto> EndEarlyAsync(

@@ -304,7 +304,10 @@ public sealed class FocusSessionManagementUseCaseTests
 
         var useCase = new FocusSessionManagementUseCase(
             repository,
-            clock);
+            clock,
+            new LittleHours.Application.Tests.Focus.FakeFocusCompletionTransaction(),
+            new LittleHours.Application.UseCases.Rewards.GrantFocusRewardUseCase(
+                new LittleHours.Application.Tests.Rewards.FakeRewardWalletRepository()));
 
         return (useCase, clock, repository);
     }
