@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LittleHours.Application.DTOs.Focus;
 using LittleHours.Application.UseCases.Focus;
+using LittleHours.Application.UseCases.Rewards;
 using LittleHours.Domain.Enums.Focus;
 
 namespace Desktop.ViewModels;
@@ -13,6 +14,7 @@ namespace Desktop.ViewModels;
 public partial class MainViewModel : ViewModelBase
 {
     private readonly FocusSessionManagementUseCase _focusSessions;
+    private readonly GetRewardBalanceUseCase _getRewardBalance;
     private readonly DispatcherTimer _refreshTimer;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private Task? _initializationTask;
@@ -41,15 +43,32 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool IsReady { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RewardBalanceText))]
+    public partial int? RewardBalance { get; set; }
+
+    public string RewardBalanceText =>
+        RewardBalance?.ToString() ?? "—";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRewardMessage))]
+    public partial string RewardMessage { get; set; } = "";
+
+    public bool HasRewardMessage =>
+        !string.IsNullOrEmpty(RewardMessage);
+
     public AsyncRelayCommand StartCommand { get; }
     public AsyncRelayCommand PauseCommand { get; }
     public AsyncRelayCommand ResumeCommand { get; }
     public AsyncRelayCommand CompleteCommand { get; }
     public AsyncRelayCommand EndEarlyCommand { get; }
 
-    public MainViewModel(FocusSessionManagementUseCase focusSessions)
+    public MainViewModel(
+        FocusSessionManagementUseCase focusSessions,
+        GetRewardBalanceUseCase getRewardBalance)
     {
         _focusSessions = focusSessions;
+        _getRewardBalance = getRewardBalance;
 
         StartCommand = new AsyncRelayCommand(StartFromUiAsync, CanStart);
         PauseCommand = new AsyncRelayCommand(PauseFromUiAsync, CanPause);
@@ -113,6 +132,8 @@ public partial class MainViewModel : ViewModelBase
 
         CurrentSession = await _focusSessions.RecoverActiveSessionAsync();
 
+        RewardBalance = await _getRewardBalance.ExecuteAsync();
+
         if (CurrentSession is null)
         {
             Greeting = "Welcome to Little Hours!";
@@ -156,11 +177,55 @@ public partial class MainViewModel : ViewModelBase
             cancellationToken);
     }
 
-    private Task<FocusSessionDto> CompleteFocusAsync()
+    private async Task<FocusSessionDto> CompleteFocusAsync()
     {
-        return RunOperationAsync(
-            () => _focusSessions.CompleteAsync(RequireSessionId()),
-            "Focus session completed!");
+        await _operationGate.WaitAsync();
+
+        try
+        {
+            return await CompleteWithinGateAsync(RequireSessionId());
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    private async Task<FocusSessionDto> CompleteWithinGateAsync(
+        Guid sessionId)
+    {
+        var previousBalance = RewardBalance;
+
+        var updated = await _focusSessions.CompleteAsync(sessionId);
+
+        CurrentSession = updated;
+        Greeting = updated.Activity;
+        StatusMessage = "Focus session completed!";
+        RewardMessage = "";
+
+        try
+        {
+            RewardBalance = await _getRewardBalance.ExecuteAsync();
+
+            if (previousBalance.HasValue)
+            {
+                var earned = RewardBalance.Value - previousBalance.Value;
+
+                if (earned > 0)
+                {
+                    RewardMessage = $"+{earned} {(earned == 1 ? "coin" : "coins")} earned!";
+                }
+            }
+        }
+        catch (Exception)
+        {
+            RewardBalance = null;
+
+            StatusMessage =
+                "Focus session completed, but coin balance could not be refreshed.";
+        }
+
+        return updated;
     }
 
     private Task<FocusSessionDto> EndEarlyFocusAsync()
@@ -182,6 +247,13 @@ public partial class MainViewModel : ViewModelBase
             CurrentSession = updated;
             Greeting = updated.Activity;
             StatusMessage = successMessage;
+            RewardMessage = "";
+
+            if (updated.Status == FocusSessionStatus.Running)
+            {
+                _refreshTimer.Start();
+            }
+
             return updated;
         }
         finally
@@ -268,14 +340,13 @@ public partial class MainViewModel : ViewModelBase
                 return;
             }
 
+            CurrentSession = updated;
+
             if (updated.Status == FocusSessionStatus.Running &&
                 updated.RemainingTime == TimeSpan.Zero)
             {
-                updated = await _focusSessions.CompleteAsync(updated.Id);
-                StatusMessage = "Focus session completed!";
+                await CompleteWithinGateAsync(updated.Id);
             }
-
-            CurrentSession = updated;
         }
         catch (Exception exception)
         {

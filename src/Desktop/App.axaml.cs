@@ -49,7 +49,12 @@ public partial class App : Application
             var useCase =
                 provider.GetRequiredService<FocusSessionManagementUseCase>();
 
-            var viewModel = new MainViewModel(useCase);
+            var rewardBalanceUseCase =
+                provider.GetRequiredService<GetRewardBalanceUseCase>();
+
+            var viewModel = new MainViewModel(
+                useCase,
+                rewardBalanceUseCase);
 
             var mainWindow = new MainWindow
             {

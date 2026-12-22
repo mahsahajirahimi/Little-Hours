@@ -15,10 +15,38 @@
     <ScrollViewer>
         <StackPanel Margin="32" Spacing="16">
 
-            <TextBlock Text="LITTLE HOURS"
-                       FontSize="14"
-                       FontWeight="Bold"
-                       Foreground="#7A63A8" />
+            <Grid ColumnDefinitions="*,Auto">
+
+                <TextBlock Grid.Column="0"
+                           Text="LITTLE HOURS"
+                           FontSize="14"
+                           FontWeight="Bold"
+                           VerticalAlignment="Center"
+                           Foreground="#7A63A8" />
+
+                <Border Grid.Column="1"
+                        Background="#FFF0CF"
+                        CornerRadius="20"
+                        Padding="14,8">
+
+                    <StackPanel Orientation="Horizontal"
+                                Spacing="8">
+
+                        <TextBlock Text="Coins"
+                                   Foreground="#88621A"
+                                   VerticalAlignment="Center"
+                                   FontSize="14" />
+
+                        <TextBlock Text="{Binding RewardBalanceText}"
+                                   FontSize="18"
+                                   FontWeight="Bold"
+                                   Foreground="#88621A" />
+
+                    </StackPanel>
+
+                </Border>
+
+            </Grid>
 
             <TextBlock Text="A little time for what matters."
                        FontSize="25"
@@ -32,7 +60,7 @@
                                Foreground="#504765" />
 
                     <TextBox Text="{Binding ActivityInput, Mode=TwoWay}"
-                             Watermark="What are you focusing on?"
+                             PlaceholderText="What are you focusing on?"
                              MaxLength="100" />
                 </StackPanel>
 
@@ -41,7 +69,7 @@
                                Foreground="#504765" />
 
                     <TextBox Text="{Binding DurationMinutesInput, Mode=TwoWay}"
-                             Watermark="25" />
+                             PlaceholderText="25" />
                 </StackPanel>
 
             </Grid>
@@ -102,6 +130,19 @@
                         Padding="18,12" />
 
             </StackPanel>
+
+            <Border IsVisible="{Binding HasRewardMessage}"
+                    Background="#E7F2E6"
+                    CornerRadius="12"
+                    Padding="14,10">
+
+                <TextBlock Text="{Binding RewardMessage}"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           Foreground="#3D7549"
+                           HorizontalAlignment="Center" />
+
+            </Border>
 
             <TextBlock Text="{Binding StatusMessage}"
                        Foreground="#5B5171"
