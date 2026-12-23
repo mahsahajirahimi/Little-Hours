@@ -17,6 +17,9 @@ public sealed class FocusDbContext : DbContext
     public DbSet<RewardWallet> RewardWallets =>
         Set<RewardWallet>();
 
+    public DbSet<CompanionProfileRecord> CompanionProfiles =>
+        Set<CompanionProfileRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

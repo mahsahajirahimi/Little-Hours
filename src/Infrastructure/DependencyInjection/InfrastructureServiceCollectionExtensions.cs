@@ -1,4 +1,5 @@
 using LittleHours.Application.Contracts.Focus;
+using LittleHours.Application.Contracts.Companion;
 using LittleHours.Infrastructure.Persistence;
 using LittleHours.Infrastructure.Persistence.Repositories;
 using LittleHours.Infrastructure.Persistence.Transactions;
@@ -24,6 +25,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<
             IFocusCompletionTransaction,
             EfFocusCompletionTransaction>();
+
+        services.AddScoped<
+            ICompanionProfileRepository,
+            CompanionProfileRepository>();
 
         services.AddSingleton<IClock, SystemClock>();
 

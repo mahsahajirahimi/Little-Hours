@@ -44,6 +44,32 @@ namespace Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LittleHours.Infrastructure.Persistence.Entities.CompanionProfileRecord", b =>
+                {
+                    b.Property<int>("Slot")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Slot");
+
+                    b.HasIndex("Id")
+                        .IsUnique();
+
+                    b.ToTable("CompanionProfiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CompanionProfiles_Name", "length(\"Name\") BETWEEN 1 AND 30");
+
+                            t.HasCheckConstraint("CK_CompanionProfiles_Slot", "\"Slot\" = 1");
+                        });
+                });
+
             modelBuilder.Entity("LittleHours.Infrastructure.Persistence.Entities.FocusSessionRecord", b =>
                 {
                     b.Property<Guid>("Id")

@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Desktop.ViewModels"
+        xmlns:views="using:Desktop.Views"
         x:Class="Desktop.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Little Hours"
@@ -74,7 +75,11 @@
 
             </Grid>
 
-            <Border Background="White"
+            <Grid ColumnDefinitions="*,210"
+                  ColumnSpacing="14">
+
+            <Border Grid.Column="0"
+                    Background="White"
                     BorderBrush="#E4DCF4"
                     BorderThickness="1"
                     CornerRadius="20"
@@ -102,6 +107,10 @@
                 </StackPanel>
 
             </Border>
+
+                <views:CompanionView Grid.Column="1"/>
+
+            </Grid>
 
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Center"

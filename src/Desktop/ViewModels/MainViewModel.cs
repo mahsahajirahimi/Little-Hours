@@ -5,6 +5,9 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LittleHours.Application.DTOs.Focus;
+using LittleHours.Application.DTOs.Companion;
+using LittleHours.Application.UseCases.Companion;
+using LittleHours.Domain.Enums.Companion;
 using LittleHours.Application.UseCases.Focus;
 using LittleHours.Application.UseCases.Rewards;
 using LittleHours.Domain.Enums.Focus;
@@ -15,6 +18,7 @@ public partial class MainViewModel : ViewModelBase
 {
     private readonly FocusSessionManagementUseCase _focusSessions;
     private readonly GetRewardBalanceUseCase _getRewardBalance;
+    private readonly CompanionProfileManagementUseCase _companionProfiles;
     private readonly DispatcherTimer _refreshTimer;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private Task? _initializationTask;
@@ -44,6 +48,44 @@ public partial class MainViewModel : ViewModelBase
     public partial bool IsReady { get; set; }
 
     [ObservableProperty]
+    public partial CompanionProfileDto? CurrentCompanion { get; set; }
+
+    public CompanionState CurrentCompanionState =>
+        CompanionStateResolver.Resolve(CurrentSession?.Status);
+
+    public string CompanionDisplayName =>
+        CurrentCompanion?.Name ?? "Companion";
+
+    [ObservableProperty]
+    public partial string CompanionNameInput { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string CompanionFeedback { get; set; } = "";
+
+    public string CompanionMoodText => CurrentCompanionState switch
+    {
+        CompanionState.Focusing => "Let's focus together.",
+        CompanionState.Resting => "Taking a little break.",
+        CompanionState.Celebrating => "We did it!",
+        _ => "Ready when you are!"
+    };
+
+    public string CompanionEyes => CurrentCompanionState switch
+    {
+        CompanionState.Resting => "—   —",
+        CompanionState.Celebrating => "^   ^",
+        _ => "•   •"
+    };
+
+    public string CompanionAccessory => CurrentCompanionState switch
+    {
+        CompanionState.Focusing => "📖",
+        CompanionState.Resting => "💤",
+        CompanionState.Celebrating => "✦",
+        _ => ""
+    };
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RewardBalanceText))]
     public partial int? RewardBalance { get; set; }
 
@@ -57,6 +99,8 @@ public partial class MainViewModel : ViewModelBase
     public bool HasRewardMessage =>
         !string.IsNullOrEmpty(RewardMessage);
 
+    public AsyncRelayCommand RenameCompanionCommand { get; }
+
     public AsyncRelayCommand StartCommand { get; }
     public AsyncRelayCommand PauseCommand { get; }
     public AsyncRelayCommand ResumeCommand { get; }
@@ -65,10 +109,16 @@ public partial class MainViewModel : ViewModelBase
 
     public MainViewModel(
         FocusSessionManagementUseCase focusSessions,
-        GetRewardBalanceUseCase getRewardBalance)
+        GetRewardBalanceUseCase getRewardBalance,
+        CompanionProfileManagementUseCase companionProfiles)
     {
         _focusSessions = focusSessions;
         _getRewardBalance = getRewardBalance;
+        _companionProfiles = companionProfiles;
+
+        RenameCompanionCommand = new AsyncRelayCommand(
+            RenameCompanionFromUiAsync,
+            CanRenameCompanion);
 
         StartCommand = new AsyncRelayCommand(StartFromUiAsync, CanStart);
         PauseCommand = new AsyncRelayCommand(PauseFromUiAsync, CanPause);
@@ -83,11 +133,54 @@ public partial class MainViewModel : ViewModelBase
         _refreshTimer.Tick += async (_, _) => await RefreshOnTickAsync();
     }
 
-    partial void OnCurrentSessionChanged(FocusSessionDto? value)
+    partial void OnCurrentSessionChanged(
+        FocusSessionDto? oldValue,
+        FocusSessionDto? newValue)
     {
-        TimerText = FormatTime(value?.RemainingTime ?? TimeSpan.FromMinutes(25));
-        SessionPhase = value is null ? "Ready to focus" : $"Session: {value.Status}";
+        TimerText = FormatTime(newValue?.RemainingTime ?? TimeSpan.FromMinutes(25));
+        SessionPhase = newValue is null ? "Ready to focus" : $"Session: {newValue.Status}";
+
+        var previousState =
+            CompanionStateResolver.Resolve(oldValue?.Status);
+
+        if (previousState != CurrentCompanionState)
+        {
+            OnPropertyChanged(nameof(CurrentCompanionState));
+            OnPropertyChanged(nameof(CompanionMoodText));
+            OnPropertyChanged(nameof(CompanionEyes));
+            OnPropertyChanged(nameof(CompanionAccessory));
+        }
+
         RefreshCommandStates();
+    }
+
+    partial void OnCurrentCompanionChanged(
+        CompanionProfileDto? value)
+    {
+        CompanionNameInput = value?.Name ?? "";
+
+        OnPropertyChanged(nameof(CompanionDisplayName));
+
+        RenameCompanionCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanRenameCompanion()
+    {
+        return IsReady && CurrentCompanion is not null;
+    }
+
+    private async Task RenameCompanionFromUiAsync()
+    {
+        try
+        {
+            await RenameCompanionAsync(CompanionNameInput);
+
+            CompanionFeedback = "Name updated!";
+        }
+        catch (Exception exception)
+        {
+            CompanionFeedback = exception.Message;
+        }
     }
 
     partial void OnIsReadyChanged(bool value)
@@ -97,6 +190,7 @@ public partial class MainViewModel : ViewModelBase
 
     private void RefreshCommandStates()
     {
+        RenameCompanionCommand.NotifyCanExecuteChanged();
         StartCommand.NotifyCanExecuteChanged();
         PauseCommand.NotifyCanExecuteChanged();
         ResumeCommand.NotifyCanExecuteChanged();
@@ -134,6 +228,9 @@ public partial class MainViewModel : ViewModelBase
 
         RewardBalance = await _getRewardBalance.ExecuteAsync();
 
+        CurrentCompanion =
+            await _companionProfiles.GetOrCreateAsync();
+
         if (CurrentSession is null)
         {
             Greeting = "Welcome to Little Hours!";
@@ -148,6 +245,28 @@ public partial class MainViewModel : ViewModelBase
 
         IsReady = true;
         _refreshTimer.Start();
+    }
+
+    public async Task<CompanionProfileDto> RenameCompanionAsync(
+        string name,
+        CancellationToken cancellationToken = default)
+    {
+        await _operationGate.WaitAsync(cancellationToken);
+
+        try
+        {
+            var updated = await _companionProfiles.RenameAsync(
+                name,
+                cancellationToken);
+
+            CurrentCompanion = updated;
+
+            return updated;
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
     }
 
     public Task<FocusSessionDto> StartFocusAsync(
