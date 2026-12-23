@@ -54,9 +54,13 @@ public partial class App : Application
             var rewardBalanceUseCase =
                 provider.GetRequiredService<GetRewardBalanceUseCase>();
 
+            var companionProfileUseCase =
+                provider.GetRequiredService<CompanionProfileManagementUseCase>();
+
             var viewModel = new MainViewModel(
                 useCase,
-                rewardBalanceUseCase);
+                rewardBalanceUseCase,
+                companionProfileUseCase);
 
             var mainWindow = new MainWindow
             {
