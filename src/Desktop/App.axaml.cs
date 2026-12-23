@@ -5,6 +5,7 @@ using Avalonia.Markup.Xaml;
 using Desktop.ViewModels;
 using Desktop.Views;
 using LittleHours.Application.UseCases.Focus;
+using LittleHours.Application.UseCases.Companion;
 using LittleHours.Application.Contracts.Rewards;
 using LittleHours.Application.UseCases.Rewards;
 using LittleHours.Infrastructure.Persistence.Repositories;
@@ -37,6 +38,7 @@ public partial class App : Application
             services.AddScoped<IRewardWalletRepository, RewardWalletRepository>();
             services.AddScoped<GrantFocusRewardUseCase>();
             services.AddScoped<GetRewardBalanceUseCase>();
+            services.AddScoped<CompanionProfileManagementUseCase>();
 
             _serviceProvider = services.BuildServiceProvider();
             _appScope = _serviceProvider.CreateScope();
