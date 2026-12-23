@@ -1,0 +1,135 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Desktop.ViewModels"
+             x:Class="Desktop.Views.CompanionView"
+             x:DataType="vm:MainViewModel">
+
+    <Border Background="#EEE7F8"
+            BorderBrush="#E0D4F1"
+            BorderThickness="1"
+            CornerRadius="20"
+            Padding="14">
+
+        <StackPanel Spacing="8">
+
+            <Canvas x:Name="AvatarCanvas"
+                    Width="124"
+                    Height="112"
+                    HorizontalAlignment="Center">
+
+                <Ellipse Canvas.Left="24"
+                         Canvas.Top="99"
+                         Width="76"
+                         Height="9"
+                         Fill="#D9CBEA"/>
+
+                <Ellipse Canvas.Left="88"
+                         Canvas.Top="72"
+                         Width="26"
+                         Height="24"
+                         Fill="#B59BCC"/>
+
+                <Ellipse Canvas.Left="25"
+                         Canvas.Top="54"
+                         Width="72"
+                         Height="49"
+                         Fill="#C6AEDD"/>
+
+                <Polygon Points="22,46 20,5 49,29"
+                         Fill="#C6AEDD"/>
+
+                <Polygon Points="75,29 104,5 102,46"
+                         Fill="#C6AEDD"/>
+
+                <Polygon Points="27,30 26,14 39,29"
+                         Fill="#EDB9D2"/>
+
+                <Polygon Points="85,29 98,14 97,30"
+                         Fill="#EDB9D2"/>
+
+                <Ellipse Canvas.Left="20"
+                         Canvas.Top="19"
+                         Width="84"
+                         Height="62"
+                         Fill="#C6AEDD"/>
+
+                <Ellipse Canvas.Left="41"
+                         Canvas.Top="46"
+                         Width="42"
+                         Height="25"
+                         Fill="#EDE3F8"/>
+
+                <TextBlock Canvas.Left="27"
+                           Canvas.Top="34"
+                           Width="70"
+                           Text="{Binding CompanionEyes}"
+                           TextAlignment="Center"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Foreground="#483556"/>
+
+                <TextBlock Canvas.Left="42"
+                           Canvas.Top="51"
+                           Width="40"
+                           Text="ᴗ"
+                           TextAlignment="Center"
+                           FontSize="19"
+                           Foreground="#805D97"/>
+
+                <Ellipse Canvas.Left="30"
+                         Canvas.Top="54"
+                         Width="9"
+                         Height="7"
+                         Fill="#E4A9CA"/>
+
+                <Ellipse Canvas.Left="85"
+                         Canvas.Top="54"
+                         Width="9"
+                         Height="7"
+                         Fill="#E4A9CA"/>
+
+                <TextBlock Canvas.Left="39"
+                           Canvas.Top="75"
+                           Width="46"
+                           Text="{Binding CompanionAccessory}"
+                           TextAlignment="Center"
+                           FontSize="25"/>
+
+            </Canvas>
+
+            <TextBlock Text="{Binding CompanionDisplayName}"
+                       FontSize="19"
+                       FontWeight="Bold"
+                       Foreground="#352B50"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"/>
+
+            <TextBlock Text="{Binding CompanionMoodText}"
+                       Foreground="#66587E"
+                       FontSize="12"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"/>
+
+            <TextBox Text="{Binding CompanionNameInput, Mode=TwoWay}"
+                     PlaceholderText="Companion name"
+                     MaxLength="30"
+                     IsEnabled="{Binding IsReady}"
+                     FontSize="12"/>
+
+            <Button Content="Rename"
+                    Command="{Binding RenameCompanionCommand}"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    FontSize="12"/>
+
+            <TextBlock Text="{Binding CompanionFeedback}"
+                       Foreground="#66587E"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       TextAlignment="Center"/>
+
+        </StackPanel>
+
+    </Border>
+
+</UserControl>
