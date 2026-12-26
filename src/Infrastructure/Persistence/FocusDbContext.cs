@@ -20,6 +20,9 @@ public sealed class FocusDbContext : DbContext
     public DbSet<CompanionProfileRecord> CompanionProfiles =>
         Set<CompanionProfileRecord>();
 
+    public DbSet<LittleHours.Domain.Aggregates.Room.RoomProfile> RoomProfiles =>
+        Set<LittleHours.Domain.Aggregates.Room.RoomProfile>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

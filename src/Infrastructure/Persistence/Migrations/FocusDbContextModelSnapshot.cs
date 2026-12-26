@@ -44,6 +44,27 @@ namespace Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("LittleHours.Domain.Aggregates.Room.RoomProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SingletonKey")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SingletonKey")
+                        .IsUnique();
+
+                    b.ToTable("RoomProfiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RoomProfiles_SingletonKey", "\"SingletonKey\" = 1");
+                        });
+                });
+
             modelBuilder.Entity("LittleHours.Infrastructure.Persistence.Entities.CompanionProfileRecord", b =>
                 {
                     b.Property<int>("Slot")
@@ -138,6 +159,33 @@ namespace Infrastructure.Persistence.Migrations
                         });
 
                     b.Navigation("Credits");
+                });
+
+            modelBuilder.Entity("LittleHours.Domain.Aggregates.Room.RoomProfile", b =>
+                {
+                    b.OwnsMany("LittleHours.Domain.Aggregates.Room.RoomInventoryItem", "Items", b1 =>
+                        {
+                            b1.Property<Guid>("RoomProfileId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<Guid>("ItemId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<bool>("IsEquipped")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("Slot")
+                                .HasColumnType("INTEGER");
+
+                            b1.HasKey("RoomProfileId", "ItemId");
+
+                            b1.ToTable("RoomInventoryItems", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("RoomProfileId");
+                        });
+
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

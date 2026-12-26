@@ -32,6 +32,10 @@ public static class InfrastructureServiceCollectionExtensions
 
         services.AddSingleton<IClock, SystemClock>();
 
+        services.AddScoped<
+            LittleHours.Application.Contracts.Room.IRoomProfileRepository,
+            LittleHours.Infrastructure.Persistence.Repositories.RoomProfileRepository>();
+
         return services;
     }
 }

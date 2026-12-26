@@ -108,7 +108,7 @@ public sealed class RoomProfileManagementUseCaseTests
             .Where(item => item.Slot == RoomSlot.Desk)
             .ToList();
 
-        Assert.Single(deskItems.Where(item => item.IsEquipped));
+        Assert.Single(deskItems, item => item.IsEquipped);
 
         Assert.True(deskItems.Single(
             item => item.Id == RoomItemCatalog.OakDeskId).IsEquipped);

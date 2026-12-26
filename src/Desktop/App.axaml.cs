@@ -40,6 +40,12 @@ public partial class App : Application
             services.AddScoped<GetRewardBalanceUseCase>();
             services.AddScoped<CompanionProfileManagementUseCase>();
 
+            services.AddSingleton<
+                LittleHours.Application.UseCases.Room.RoomItemCatalog>();
+
+            services.AddScoped<
+                LittleHours.Application.UseCases.Room.RoomProfileManagementUseCase>();
+
             _serviceProvider = services.BuildServiceProvider();
             _appScope = _serviceProvider.CreateScope();
 
